@@ -13,7 +13,12 @@
  * Every run is CHANGED-ONLY (diff 7): a page is read when its games-played moved, when
  * nothing is stored for it, or once per Pacific day. 2 s between requests.
  *
- * READ CAP: 160 on a committing run (the core's default; a full pass is 150). 40 on a
+ * READ CAP: 240 on a committing run. A full pass was 150 in Nov 2026 (6 ratings + 144
+ * pages); 160 left 10 reads of headroom, and any team that starts reporting in 2027 eats
+ * it, after which the first run past Pacific midnight leaves pages for the next run, the
+ * last states in LAXNUMBERS_GAMES_STATES first. 240 is ~1.6x that pass, ~8 minutes at
+ * 2 s apart, well inside the 2-hour cycle. The core's default (160) is left for manual
+ * runs of scripts/import-laxnumbers-games.js, which can pass --max-requests. 40 on a
  * dry run. A dry run stores nothing, so every dry run finds every page due again; without
  * its own cap, a dry run left switched on would send a full pass every two hours. With
  * it, a dry run reads the ratings and the first pages up to 40, which is enough to see
@@ -28,7 +33,7 @@ const { parseLiveGamesStates, rosterLockedStates } = require('../config/states')
 const { importLaxNumbersGames } = require('./index');
 
 const SOURCE = 'laxnumbers-games';
-const READ_CAP = { commit: 160, dryRun: 40 };
+const READ_CAP = { commit: 240, dryRun: 40 };
 
 /** The job's settings from the environment. Throws on a value that is not understood. */
 function gamesJobConfig(env = process.env) {

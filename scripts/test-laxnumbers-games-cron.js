@@ -82,7 +82,7 @@ async function run(w, config) {
   console.log('\n4. a committing run: the core owns its transactions; one scrape_log row per state');
   w = world(); r = await run(w, { states: ['ID', 'MT'], commit: true });
   check('import called with commit true', w.importerCalls[0].commit === true);
-  check('a committing run keeps the 160-read cap', w.importerCalls[0].maxRequests === 160, w.importerCalls[0].maxRequests);
+  check('a committing run is capped at 240 reads', w.importerCalls[0].maxRequests === 240 && READ_CAP.commit === 240, w.importerCalls[0].maxRequests);
   check('no transaction opened around it', w.sql.length === 0, J(w.sql));
   check(`scrape_log: ${SOURCE} ID success, MT partial (1 unresolved)`, J(w.logs.map(l => [l[0], l[4], l[2], l[1]])) ===
     J([[SOURCE, 'ID', 'success', 3], [SOURCE, 'MT', 'partial', 3]]), J(w.logs));
