@@ -378,6 +378,15 @@ async function writeRankings(source, rankings, state = DEFAULT_STATE) {
     resolved.push({ ...r, teamId: hit.teamId });
   }
 
+  // NEVER AN EMPTY SNAPSHOT. Right after the season flip (SEASON=2027) a source can answer
+  // with no rows, or only rows we can't resolve, for a season that hasn't started. An empty
+  // snapshot would be the "latest" for that season, so the API would serve a ranked list of
+  // nobody instead of its 404 "no snapshot for season" (docs/api-contract.md).
+  if (resolved.length === 0) {
+    console.warn(`[${source}:${state}] no resolved rankings for season ${season}; no snapshot written`);
+    return { snapshotId: null, entries: 0, unresolved, empty: true };
+  }
+
   // Content hash over resolved entries — new snapshot only when rankings changed.
   const hash = crypto.createHash('sha256').update(JSON.stringify(
     resolved.map(r => [r.teamId, r.rank, r.rating ?? r.consensus, r.wins, r.losses])
