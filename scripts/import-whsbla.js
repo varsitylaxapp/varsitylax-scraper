@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // One-off WHSBLA 2026 importer — STAGING ONLY.
+// SUPERSEDED for games by scripts/import-whsbla-games.js (any season, takeover by row id,
+// one transaction, wall-clock times). Kept as the record of how 2026 was loaded.
 //
 // Source of truth is the league export (Brandon Fortier / WHSBLA), not a scrape.
 // Membership is LEAGUE-DEFINED, not geographic: Hermiston is an Oregon-located

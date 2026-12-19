@@ -355,6 +355,11 @@ a name.
 
 **Trigger: before the first 2027 WHSBLA export is imported.**
 
+**Status 2026-12-19:** fixes 1–5 are built in `scripts/import-whsbla-games.js`
+(`src/whsbla-games/`), proven against an in-memory fake by `scripts/test-whsbla-games.js`
+(fixtures A and B included, under both Pacific and UTC). Still to do: the staging run of the
+fixtures below, and a replay of the 2026 export on a staging copy.
+
 Diff 6 lets LaxNumbers insert a Washington game WHSBLA does not have yet. The plan is
 that a later WHSBLA export takes the row over: `whsbla` (90) outranks `laxnumbers` (50)
 in `game_source_priority`. A staging fixture on 2026-11-15 showed that this only half
