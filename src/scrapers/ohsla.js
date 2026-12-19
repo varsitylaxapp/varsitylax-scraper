@@ -84,8 +84,19 @@ function parseResult(text) {
   };
 }
 
+// The season a team page shows, from its "2026 Beaverton Beavers Schedule" heading, or
+// null when there is no such heading. OHSLA's rows carry only month and day; the YEAR we
+// store comes from SEASON. So a page showing a different season than SEASON must never be
+// written: in January, SEASON=2027 against pages still showing 2026 would re-date the whole
+// 2026 season as 2027, and SEASON=2026 against 2027 pages would do the reverse.
+function seasonShown(text) {
+  // The heading is a line of its own; the nav's "2027 Calendar" and "JV Schedule" are not.
+  const m = String(text).match(/^[ \t]*(20\d{2})[ \t]+[^\n]{1,80}?[ \t]Schedule[ \t]*$/m);
+  return m ? Number(m[1]) : null;
+}
+
 // Fetch and parse one team's OHSLA schedule page
-async function scrapeTeam(schoolId, teamId) {
+async function scrapeTeam(schoolId, teamId, seasons = new Map()) {
   const url = `https://ohsla.net/BHS/school.asp?id=${schoolId}`;
 
   const { data: html } = await axios.get(url, {
@@ -94,6 +105,7 @@ async function scrapeTeam(schoolId, teamId) {
   });
 
   const $      = cheerio.load(html);
+  seasons.set(teamId, seasonShown($('body').text()));
   const games  = [];
   let curMonth = null;
 
@@ -158,10 +170,11 @@ async function scrapeTeam(schoolId, teamId) {
 async function scrapeOHSLA() {
   console.log(`[OHSLA] Scraping ${SCHOOLS.length} team schedules (${DELAY_MS}ms delay)...`);
   const allGames = [];
+  const seasons  = new Map();   // teamId → season its page shows (null: no heading found)
 
   for (const { id, teamId } of SCHOOLS) {
     try {
-      const games = await scrapeTeam(id, teamId);
+      const games = await scrapeTeam(id, teamId, seasons);
       allGames.push(...games);
       console.log(`[OHSLA]   ${teamId.padEnd(20)} → ${games.length} games`);
     } catch (err) {
@@ -170,8 +183,20 @@ async function scrapeOHSLA() {
     await sleep(DELAY_MS);
   }
 
+  // SEASON GATE. Thrown, not logged per team: one mismatched page means OHSLA is mid-flip,
+  // and writing the rest would mix two seasons under one year. index.js catches it, logs
+  // an 'ohsla' error row, and writes nothing from this run.
+  const wrong = [...seasons].filter(([, y]) => y !== null && y !== SEASON);
+  if (wrong.length) {
+    const shown = [...new Set(wrong.map(([, y]) => y))].join(', ');
+    throw new Error(`OHSLA pages show season ${shown} but SEASON=${SEASON} ` +
+      `(${wrong.length} of ${seasons.size} pages, e.g. ${wrong.slice(0, 3).map(([t]) => t).join(', ')}); nothing written`);
+  }
+  const unknown = [...seasons].filter(([, y]) => y === null).length;
+  if (unknown) console.warn(`[OHSLA] ⚠ ${unknown} page(s) had no "<year> … Schedule" heading; season not checked for them`);
+
   console.log(`[OHSLA] Total: ${allGames.length} games across ${SCHOOLS.length} teams`);
   return allGames;
 }
 
-module.exports = { scrapeOHSLA };
+module.exports = { scrapeOHSLA, seasonShown };

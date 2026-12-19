@@ -168,12 +168,31 @@ async function runAll() {
 
 const useCron = process.argv.includes('--cron');
 
+/**
+ * CRON_SEASON_MONTHS "2-5" (default: February through May). February because Arizona and
+ * the other LaxNumbers states start before Oregon's March opener. A malformed value stops
+ * the process at boot rather than quietly running the wrong schedule.
+ */
+function seasonMonths(raw) {
+  const v = String(raw ?? '').trim() || '2-5';
+  const m = v.match(/^(\d{1,2})-(\d{1,2})$/);
+  const from = m && Number(m[1]), to = m && Number(m[2]);
+  if (!m || from < 1 || to > 12 || from > to) throw new Error(`CRON_SEASON_MONTHS must look like "2-5", got ${JSON.stringify(raw)}`);
+  return { from, to };
+}
+const inSeason = (d, { from, to }) => { const m = d.getMonth() + 1; return m >= from && m <= to; };
+
 if (useCron) {
-  const month    = new Date().getMonth() + 1;
-  const inSeason = month >= 3 && month <= 5;
-  const schedule = inSeason ? '0 */2 * * *' : '0 6 * * *';
-  console.log(`[cron] Schedule: "${schedule}" (${inSeason ? 'in-season' : 'off-season'})`);
-  cron.schedule(schedule, runAll);
+  // IN-SEASON IS DECIDED AT EACH TICK, not at boot. It used to be computed once when the
+  // process started, so a cron deployed in the off-season stayed on its daily schedule
+  // all spring unless something happened to redeploy it. Now the job ticks every two
+  // hours all year; out of season only the 06:00 tick runs (the old daily schedule).
+  const window = seasonMonths(process.env.CRON_SEASON_MONTHS);
+  console.log(`[cron] every 2h in months ${window.from}–${window.to}, otherwise daily at 06:00`);
+  cron.schedule('0 */2 * * *', () => {
+    const now = new Date();
+    if (inSeason(now, window) || now.getHours() === 6) return runAll();
+  });
   runAll();
 } else {
   runAll().then(() => process.exit(0)).catch(err => { console.error(err); process.exit(1); });
