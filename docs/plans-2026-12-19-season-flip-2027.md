@@ -11,7 +11,7 @@ Every step that changes a Railway variable redeploys that service and waits for 
 | `APP_CURRENT_SEASON` | API env, unset = `2026` | `/states.currentSeason`: which season the app shows |
 | OHSLA dates | `src/scrapers/ohsla.js` | rows carry month/day only; **the year comes from `SEASON`** |
 | LaxNumbers ratings + game job | `y=${SEASON}` | game job is OFF (`LAXNUMBERS_GAMES_STATES` unset) |
-| Cron frequency | `src/index.js` | every 2 h in season, daily 06:00 otherwise |
+| Cron frequency | Railway cron service `varsitylax-cron` | every 2 h, all year (`0 */2 * * *`) |
 
 ## Hazards found, fixed on this branch
 
@@ -21,12 +21,14 @@ Every step that changes a Railway variable redeploys that service and waits for 
    scraper reads each page's heading year and, if any page differs from `SEASON`, throws:
    the OHSLA step logs one error and writes nothing that run. A page with no heading is
    warned about, not refused.
-2. **The cron decided "in season" once, at boot.** A cron deployed in December stayed on
-   its daily schedule all spring unless something redeployed it. **Fix:** it ticks every
-   2 h all year and decides per tick. Out of season only the 06:00 tick runs, as before.
-3. **The in-season window started in March.** Arizona opens around Jan 31. **Fix:** the
-   window is `CRON_SEASON_MONTHS`, default `2-5` (Feb–May); a bad value stops the boot.
-4. **An empty rankings snapshot.** Before LaxNumbers has 2027 ratings, a 2027 scrape can
+2. **Correction (same day):** production does NOT use the in-process schedule. Railway runs
+   `varsitylax-cron` as a Railway cron service (`node src/index.js`, schedule `0 */2 * * *`),
+   so it already runs every two hours all year, whatever the month. The `--cron` path in
+   `src/index.js` is only used when running locally. The per-tick window and
+   `CRON_SEASON_MONTHS` (default `2-5`) apply to that local path only; they are harmless in
+   production and change nothing there. If daily runs are wanted off-season, that is a
+   change to the Railway cron schedule, not to code.
+3. **An empty rankings snapshot.** Before LaxNumbers has 2027 ratings, a 2027 scrape can
    return nothing, and `writeRankings` would store an empty snapshot that then beats the
    API's 404 "no snapshot for season". **Fix:** no snapshot is written with 0 resolved rows.
 
