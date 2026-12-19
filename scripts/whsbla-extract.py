@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Parse the WHSBLA league exports into a JSON payload for import-whsbla.js.
 
-Read-only. Touches no database. Run with the scratchpad venv:
-    <venv>/bin/python scripts/whsbla-extract.py <out.json>
+Read-only. Touches no database. Needs openpyxl.
+    python3 scripts/whsbla-extract.py [--teams=FILE] [--schedule=FILE] [--sheet=NAME] <out.json>
+Defaults are the 2026 files in data/whsbla-2026/. For 2027, name the new export's files.
 
 Shape notes discovered by inspection (they differ from the informal description):
   * Schedule header has DUPLICATE column names:
@@ -18,6 +19,7 @@ import openpyxl, json, re, sys, collections, datetime
 DIR = 'data/whsbla-2026/'
 TEAMS = DIR + 'Teams.xlsx'
 SCHED = DIR + '2026-WHSBLA-Varsity-(Lacrosse)-Schedule.xlsx'
+SHEET = 'WBLA Schedule'
 TAG = re.compile(r'\s*\(([A-Z]{2})\)\s*$')
 DATE, TIME, AWAY, HOME, ASC, HSC, LOC, TYPE, NOTE = range(9)
 
@@ -60,7 +62,7 @@ def main(out_path):
     payload['tagged'] = tagged
 
     # ── Schedule ─────────────────────────────────────────────────────────────
-    ws2 = openpyxl.load_workbook(SCHED, data_only=True)['WBLA Schedule']
+    ws2 = openpyxl.load_workbook(SCHED, data_only=True)[SHEET]
     rows = [r for r in list(ws2.iter_rows(values_only=True))[1:]
             if r and any(v is not None and str(v).strip() for v in r)]
 
@@ -126,4 +128,11 @@ def main(out_path):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else 'whsbla.json')
+    pos = []
+    for a in sys.argv[1:]:
+        if a.startswith('--teams='): TEAMS = a.split('=', 1)[1]
+        elif a.startswith('--schedule='): SCHED = a.split('=', 1)[1]
+        elif a.startswith('--sheet='): SHEET = a.split('=', 1)[1]
+        elif a.startswith('--'): sys.exit(f'unknown option {a}')
+        else: pos.append(a)
+    main(pos[0] if pos else 'whsbla.json')
