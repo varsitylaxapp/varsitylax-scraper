@@ -18,6 +18,12 @@ const page = (year) => `Info\n        \n        2027 Calendar\n \n        Coachi
 check('2026 page → 2026 (the nav\'s "2027 Calendar" is not the season)', seasonShown(page(2026)) === 2026, seasonShown(page(2026)));
 check('2027 page → 2027', seasonShown(page(2027)) === 2027);
 check('multi-word team name', seasonShown('\n  2027 Lake Oswego - Riverdale Pacers Schedule\n') === 2027);
+// The live HTML (2026-12-20): &nbsp; between words, CRLF line ends. The first deploy missed this.
+const cheerio = require('cheerio');
+const live = '<tr>\r\n<td>\r\n\r\n        <span class="h2Black">2026&nbsp;Beaverton&nbsp;Beavers Schedule</span>\r\n\r\n        </td></tr>';
+const $ = cheerio.load(live);
+check('live markup (&nbsp;, CRLF), body text → 2026', seasonShown($('body').text()) === 2026, seasonShown($('body').text()));
+check('live markup, the h2Black span alone → 2026', seasonShown('\n' + $('span.h2Black').text() + '\n') === 2026);
 check('no heading → null (warned, not refused)', seasonShown('Info\n2027 Calendar\nJV Schedule\nDate') === null);
 
 console.log('\n2. cron season window');
