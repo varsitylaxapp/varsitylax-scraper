@@ -90,8 +90,11 @@ function parseResult(text) {
 // written: in January, SEASON=2027 against pages still showing 2026 would re-date the whole
 // 2026 season as 2027, and SEASON=2026 against 2027 pages would do the reverse.
 function seasonShown(text) {
+  // The live page writes the heading as `<span class="h2Black">2026&nbsp;Beaverton&nbsp;Beavers
+  // Schedule</span>` with CRLF line ends, so non-breaking spaces and \r are normalized first.
   // The heading is a line of its own; the nav's "2027 Calendar" and "JV Schedule" are not.
-  const m = String(text).match(/^[ \t]*(20\d{2})[ \t]+[^\n]{1,80}?[ \t]Schedule[ \t]*$/m);
+  const t = String(text).replace(/\u00a0/g, ' ').replace(/\r/g, '');
+  const m = t.match(/^[ \t]*(20\d{2})[ \t]+[^\n]{1,80}?[ \t]Schedule[ \t]*$/m);
   return m ? Number(m[1]) : null;
 }
 
@@ -105,7 +108,8 @@ async function scrapeTeam(schoolId, teamId, seasons = new Map()) {
   });
 
   const $      = cheerio.load(html);
-  seasons.set(teamId, seasonShown($('body').text()));
+  const heading = $('span.h2Black').filter((_, el) => /Schedule/.test($(el).text())).first().text();
+  seasons.set(teamId, seasonShown(heading ? `\n${heading}\n` : $('body').text()));
   const games  = [];
   let curMonth = null;
 

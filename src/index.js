@@ -183,6 +183,8 @@ function seasonMonths(raw) {
 const inSeason = (d, { from, to }) => { const m = d.getMonth() + 1; return m >= from && m <= to; };
 
 if (useCron) {
+  // LOCAL RUNS ONLY: production is a Railway cron service (`node src/index.js`, every 2 h)
+  // and never takes this branch.
   // IN-SEASON IS DECIDED AT EACH TICK, not at boot. It used to be computed once when the
   // process started, so a cron deployed in the off-season stayed on its daily schedule
   // all spring unless something happened to redeploy it. Now the job ticks every two
