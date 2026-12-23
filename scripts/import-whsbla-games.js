@@ -44,6 +44,8 @@ const { importWhsblaGames } = require('../src/whsbla-games');
     const p = R.playoffs;
     console.log(`\nplayoffs: ${p.total} games, ${p.complete ? 'complete' : 'in progress or none'}, ` +
       (p.failures.length ? `FAIL:\n  ${p.failures.join('\n  ')}` : 'structure OK'));
+    console.log(`times: ${R.times.asListed} as listed, ${R.times.converted} converted from the venue clock, ` +
+      `${R.times.placeholder} 3:33 placeholders → no time, ${R.times.dropped.length} dropped`);
     console.log(`games: insert ${R.inserted}, update ${R.updated}, take over ${R.takenOver} ` +
       `(${R.flippedOnTakeover} flipped), unchanged ${R.unchanged}, left to a higher source ${R.deferred} ` +
       `(${R.conflicts} conflicts); unresolved names ${R.unresolved.length}`);
