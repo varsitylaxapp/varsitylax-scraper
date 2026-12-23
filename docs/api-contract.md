@@ -195,6 +195,11 @@ about.
 
 **Map 404 on a capability-true endpoint to a "coming soon" empty state, not to an error.**
 
+**Preseason: `200` with `rankings: []`.** LaxNumbers publishes a season's teams before any
+game: all 0-0, rating 0, alphabetical. The API serves that snapshot as an empty list until
+one team has a game, on `/rankings/laxnumbers`, `/laxpower` and `/both`. Treat it like the
+404: rankings haven't started.
+
 Washington shows the same shape one level down: `/rankings/both?state=WA` returns
 `laxnumbers` populated and `laxpower: null`, because only one source covers WA.
 
