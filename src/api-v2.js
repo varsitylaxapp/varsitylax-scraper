@@ -19,6 +19,8 @@ catch (err) { console.error(`[api-v2] team-timezones.json not loaded: ${err.mess
 const homeZone = (slug, state) => teamZone({ slug, state }, ZONE_OVERRIDES);
 
 const { isUnplayed } = require('./unplayed-rankings');
+const { weeklyTrend } = require('./rank-trend');
+const seasonsByState = require('./seasons').createSeasons(db);
 
 const router = express.Router();
 const SEASON = () => parseInt(process.env.SEASON || '2026');
@@ -74,6 +76,13 @@ async function latestSnapshot(source, season, state = DEFAULT_STATE) {
   // Preseason placeholder: 200 with no rows, NOT the 404. App 2.0.1's Scores tab needs
   // this request to succeed, and would hide the posted 2027 schedule behind a 404.
   if (isUnplayed(rows)) return { capturedAt: snap.captured_at, rankings: [] };
+  let trend = new Map();
+  try {
+    trend = await weeklyTrend(db, { source, season, state, snapshotId: snap.id, rows });
+  } catch (err) {
+    // An arrow is decoration. It never takes the table down with it.
+    console.error(`[api-v2] rank trend failed for ${source} ${state}/${season}:`, err.message);
+  }
   return {
     capturedAt: snap.captured_at,
     rankings: rows.map(r => ({
@@ -97,6 +106,9 @@ async function latestSnapshot(source, season, state = DEFAULT_STATE) {
       // DEPRECATED BUT PRESENT and goes when the iOS client stops reading it.
       // New clients read `rankPosition`. See docs/api-contract.md §1.4.
       rankPosition: r.rank_position,
+      // ADDITIVE 2026-12-23. Places moved in a week, up is positive. Omitted when there is
+      // nothing to compare with. See src/rank-trend.js.
+      ...(trend.has(r.slug) ? { trend: trend.get(r.slug) } : {}),
     })),
   };
 }
@@ -177,9 +189,10 @@ function pacificISO(d) {
 // The app's source of truth for the state picker, the Rankings filter chips, the
 // Playoffs segmented control, and which tabs render an empty state.
 //
-// Served entirely from src/config/states.js — no DB read. That is deliberate:
-// this describes what the PRODUCT offers per state, which must not flicker with
-// whatever rows happen to exist.
+// Served from src/config/states.js. That is deliberate: this describes what the PRODUCT
+// offers per state, which must not flicker with whatever rows happen to exist. The one
+// exception is `seasons`, which is about the rows; it comes from memory and is omitted
+// rather than waited for (src/seasons.js).
 //
 // NO TEAM COUNTS. The context line under a rankings list binds to the number of
 // rows actually rendered, never a number shipped from here — a hardcoded count
@@ -188,8 +201,9 @@ function pacificISO(d) {
 // leagueName is null unless ONE league governs every listed team. Idaho and
 // Nevada are null because they span multiple leagues; naming one over the whole
 // list is the same error as building Washington on KingCo.
-router.get('/states', (req, res) => {
+router.get('/states', async (req, res) => {
   try {
+    const seasons = await seasonsByState();
     res.json({
       states: listStates().map(s => ({
         code: s.code,
@@ -205,6 +219,8 @@ router.get('/states', (req, res) => {
           hasSchedules: !!s.capabilities.hasSchedules,
           hasPlayoffs:  !!s.capabilities.hasPlayoffs,
         },
+        // ADDITIVE 2026-12-23. Seasons with data, newest first. Omitted if not known yet.
+        ...(seasons ? { seasons: seasons.get(s.code) ?? [] } : {}),
       })),
       // ADDITIVE 2026-11-12. Appended LAST. The season the app keys every request on;
       // see CURRENT_SEASON above. A pointer to a season, not season-varying data.

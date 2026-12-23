@@ -234,9 +234,22 @@ change is a server variable (`APP_CURRENT_SEASON`), not an app release. It is al
 integer year and never absent from a current server; a client must still tolerate it
 missing (servers before 2026-11-12) by falling back to its own compiled season.
 
-It is a pointer, not data: nothing else in `/states` varies by season, and every other
-endpoint still takes `?season=` explicitly. Do not read it as "the season with data" —
+It is a pointer, not data. Do not infer it from `seasons` (§3.6) or the other way round.
+Every other endpoint still takes `?season=` explicitly. Do not read it as "the season with data" —
 a new season can be current before its first game is scraped (§3.2).
+
+### 3.6 `seasons` on each state — which seasons can be browsed
+
+`"seasons": [2027, 2026]`, newest first: the seasons with at least one game, or a rankings
+snapshot in which someone has played. It can lag the data by about ten minutes. The key is
+**omitted** when the server doesn't know yet (just booted, or the database is slow); treat
+that as "offer no season picker". An empty list means the state has no data.
+
+### 3.7 `trend` on a rankings row — places moved in a week
+
+`trend: 2` is up two places since the newest snapshot at least seven days older; negative is
+down, `0` is unchanged. **Omitted** when there is nothing to compare with: the first week of
+a season, or a team that wasn't ranked then.
 
 ---
 
@@ -354,7 +367,8 @@ The authoritative proof for any change is two captures taken minutes apart again
 same database — before and after — which holds the data still so `CHANGED` must be zero.
 
 Fields added under this policy so far: `gameType`, `isForfeit`, `division`, `bracketKey`,
-`round`, `advancesTo`, `currentSeason` (`/states`, 2026-11-12), `timeZone` (game objects, 2026-11-15).
+`round`, `advancesTo`, `currentSeason` (`/states`, 2026-11-12), `timeZone` (game objects, 2026-11-15),
+`seasons` (`/states`) and `trend` (rankings rows), both 2026-12-23.
 
 ---
 
