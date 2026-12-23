@@ -18,6 +18,8 @@ try { ZONE_OVERRIDES = loadOverrides(); }
 catch (err) { console.error(`[api-v2] team-timezones.json not loaded: ${err.message}`); ZONE_OVERRIDES = new Map(); }
 const homeZone = (slug, state) => teamZone({ slug, state }, ZONE_OVERRIDES);
 
+const { isUnplayed } = require('./unplayed-rankings');
+
 const router = express.Router();
 const SEASON = () => parseInt(process.env.SEASON || '2026');
 
@@ -69,6 +71,9 @@ async function latestSnapshot(source, season, state = DEFAULT_STATE) {
      LEFT JOIN divisions d ON d.id = ts.division_id
      WHERE re.snapshot_id = ?
      ORDER BY re.rank_position`, [season, snap.id]);
+  // Preseason placeholder: 200 with no rows, NOT the 404. App 2.0.1's Scores tab needs
+  // this request to succeed, and would hide the posted 2027 schedule behind a 404.
+  if (isUnplayed(rows)) return { capturedAt: snap.captured_at, rankings: [] };
   return {
     capturedAt: snap.captured_at,
     rankings: rows.map(r => ({

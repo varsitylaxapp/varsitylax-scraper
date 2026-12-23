@@ -53,7 +53,9 @@ refuses until its own pages flip, then starts working on its own.
    Washington's 2027 divisions are already seeded from the draft; replace them when the
    final list arrives. Oregon's 2027 conferences wait on OHSLA (after Feb 4).
 5. **API: `SEASON=2027` and `APP_CURRENT_SEASON=2027` together,** when 2027 has something
-   to show (first OHSLA 2027 schedule or first 2027 rankings). Until then the app keeps
+   to show (first OHSLA 2027 schedule or first 2027 rankings **with a game played**: the
+   2027 snapshots stored since 2026-12-23 are all 0-0 placeholders, and the API must have
+   the unplayed-rankings rule deployed first). Until then the app keeps
    showing 2026 final.
 6. **First WHSBLA 2027 export:** `import-whsbla-games.js --season=2027` (PR #2), staging
    first, then its own production window.
