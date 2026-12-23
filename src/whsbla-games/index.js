@@ -15,6 +15,16 @@
 const { normalizeAlias } = require('../normalize');
 const { findExisting } = require('../laxnumbers-games/apply');
 const { decideWhsbla, incoming, SOURCE } = require('./decide');
+const { toPacific, teamZone, loadOverrides, PACIFIC } = require('../laxnumbers-games/time');
+
+// WHSBLA's export lists kickoff on the VENUE's clock, not Pacific (2026: Bellevue, Mount
+// Si, Eastlake and others at Texas and Tennessee schools matched LaxNumbers only once read
+// in the host's zone). The DB stores Pacific wall clock, so a time is read in the HOME
+// team's zone, the same rule as the LaxNumbers import (src/time-zones.js), and converted.
+//
+// 03:33 is not a time: it is the export's placeholder for "time not set" (5 games in 2026,
+// all at Seattle Prep and Skyline). It is imported as no time rather than as 3:33 AM.
+const PLACEHOLDER_TIMES = new Set(['03:33']);
 
 const ROSTER_LOCKED = new Set(['OR', 'WA']);
 const LAUNCHED = new Set(['OR']);
@@ -80,7 +90,8 @@ async function importWhsblaGames({ c, commit, season, payload, decisions = [] })
   const R = { season, commit, members: payload.members.length, games: payload.games.length,
     inserted: 0, updated: 0, takenOver: 0, flippedOnTakeover: 0, unchanged: 0, deferred: 0,
     conflicts: 0, conflictsSuperseded: 0, provenance: 0, placeholdersCreated: [],
-    unresolved: [], rejectedOutOfScope: [], sameDayDuplicates: [], playoffs: null };
+    unresolved: [], rejectedOutOfScope: [], sameDayDuplicates: [], playoffs: null,
+    times: { asListed: 0, converted: 0, placeholder: 0, dropped: [] } };
 
   // ── reads ────────────────────────────────────────────────────────────────
   const [prioRows] = await c.execute('SELECT source, priority FROM game_source_priority');
@@ -117,6 +128,25 @@ async function importWhsblaGames({ c, commit, season, payload, decisions = [] })
     if (ROSTER_LOCKED.has(t.state)) { R.unresolved.push({ name: t.raw, state: t.state, why: `roster-locked state ${t.state}; needs an alias-decisions.json ruling` }); continue; }
     toCreate.push(t); idOf.set(t.raw, fakeId--);           // provisional until the write phase
   }
+  const overrides = loadOverrides();
+  const homeTeamOf = n => {
+    const id = idOf.get(n);
+    if (id > 0) return byId.get(id);
+    const t = (payload.tagged || []).find(x => x.raw === n);
+    return t ? { slug: t.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + t.state.toLowerCase(), state: t.state } : null;
+  };
+  // The export's venue-clock time → Pacific wall clock, or null (counted in R.times).
+  const pacificTime = g => {
+    if (g.datetime == null) return null;
+    const [date, clock] = g.datetime.split(' '), hhmm = clock.slice(0, 5);
+    if (PLACEHOLDER_TIMES.has(hhmm)) { R.times.placeholder++; return null; }
+    const zone = teamZone(homeTeamOf(g.home), overrides);
+    const r = toPacific(date, hhmm, zone);
+    if (!r.value) { R.times.dropped.push(`${g.date} ${g.away} @ ${g.home}: ${r.why}`); return null; }
+    if (r.value === g.datetime) R.times.asListed++;
+    else { R.times.converted++; if (zone === PACIFIC) throw new Error(`whsbla: Pacific time changed in conversion: ${g.datetime}`); }
+    return r.value;
+  };
   const stateOf = n => { const id = idOf.get(n); return id > 0 ? byId.get(id)?.state : (payload.tagged || []).find(t => t.raw === n)?.state; };
 
   // ── playoff structure, before any write ──────────────────────────────────
@@ -135,7 +165,7 @@ async function importWhsblaGames({ c, commit, season, payload, decisions = [] })
     if (seen.has(key)) { R.sameDayDuplicates.push(key); continue; }
     seen.add(key);
     incoming(g, 0, 0);                                         // validates the time format now
-    plan.push(g);
+    plan.push({ ...g, datetime: pacificTime(g) });
   }
 
   const blocking = [...R.playoffs.failures, ...R.sameDayDuplicates.map(k => `same-day duplicate ${k}`)];

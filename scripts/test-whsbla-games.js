@@ -196,6 +196,19 @@ const G = o => ({ date: '2027-04-01', datetime: '2027-04-01 19:00:00', home: 'Ju
   threw = null; try { await importWhsblaGames({ c, commit: false, season: undefined, payload: payload([]) }); } catch (e) { threw = e.message; }
   check('no season → refused, never a silent default', /season must be a year/.test(threw || ''));
 
+  console.log('\n5b. kickoff times are read on the venue (home team) clock');
+  c = fakeDb();
+  R = await importWhsblaGames({ c, commit: true, season: 2027, payload: payload([
+    G({ date: '2027-04-08', datetime: '2027-04-08 19:00:00', home: 'Dallas Jesuit (TX)', away: 'Snohomish' }),
+    G({ date: '2027-04-09', datetime: '2027-04-09 19:00:00' }),
+    G({ date: '2027-04-10', datetime: '2027-04-10 03:33:00', home: 'Roosevelt' }),
+  ]) });
+  const at = d => c.db.games.find(g => g.game_date === d)?.game_datetime ?? null;
+  check('7:00 PM at a Texas school → stored as 5:00 PM Pacific', at('2027-04-08') === '2027-04-08 17:00:00', at('2027-04-08'));
+  check('7:00 PM at a Washington school → unchanged', at('2027-04-09') === '2027-04-09 19:00:00', at('2027-04-09'));
+  check('the 3:33 placeholder → no time, not 3:33 AM', at('2027-04-10') === null, at('2027-04-10'));
+  check('the run counts all three', R.times.converted === 1 && R.times.asListed === 1 && R.times.placeholder === 1 && !R.times.dropped.length, J(R.times));
+
   console.log('\n6. playoff structure');
   const div = n => ({ A: 'wa_4a', B: 'wa_4a', C: 'wa_4a', D: 'wa_4a' }[n] || null);
   const P = (date, home, away, done = true) => ({ type: 'Playoff', date, home, away, home_score: done ? 5 : null, away_score: done ? 3 : null });
